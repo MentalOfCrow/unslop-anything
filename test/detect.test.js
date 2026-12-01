@@ -277,6 +277,22 @@ test("oops-error ignores log calls and thrown errors", () => {
   assert.deepStrictEqual(scanSource('const msg = "Oops, something went wrong";\n', "a.ts").map((f) => f.rule), ["oops-error"]);
 });
 
+test("oops-error skips error constructor messages (issue #473)", () => {
+  const src = [
+    'const load = () => Promise.reject(new Error("An unexpected error occurred"));',
+    'const parse = () => new ParseError(',
+    '  "An unexpected error occurred",',
+    ');',
+    'onFailure(new Error("An unexpected error occurred"));',
+    'const notice = <p>An unexpected error occurred</p>;',
+    'const err = new Error("failed"); const fallback = <p>Oops!</p>;',
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(src, "ErrorState.tsx").filter((f) => f.rule === "oops-error").map((f) => f.line),
+    [6, 7],
+  );
+});
+
 test("oops-error flags Whoops but not loops or hoops", () => {
   // Issue #129: the issue's repro, both lines reported.
   const src = 'export function A() {\n  return <p>Oops! We could not load your orders.</p>;\n}\nexport function B() {\n  return <p>Whoops! We could not load your orders.</p>;\n}\n';

@@ -1127,19 +1127,13 @@ function isTextBrush(code, index) {
   return false;
 }
 
-// True when the match at `index` sits inside a log call (console.*,
-// logger.*, Log.*, print, debugPrint, NSLog) or a `throw new ...(...)`
-// that is still open there: on the same line, or opened on a line above
-// (`logger.error(\n  'Oops'\n)`). Log calls and thrown errors never
-// reach the user, so their messages stay quiet — but a call that already
-// closed does not hide visible copy after it:
-// `console.error(err); return <p>Oops!</p>;` still flags. Parens inside
-// string literals do not close the call, so a message such as
-// `console.error("a)b", "Oops")` stays quiet.
+// Match messages inside log calls or error constructors still open at `index`.
+// Issue #473: a returned or rejected Error can carry an internal message too.
+// A closed call leaves any following UI copy visible to the rule.
 function insideLogCall(code, index) {
   const lineStart = code.lastIndexOf("\n", index) + 1;
   const before = code.slice(lineStart, index);
-  const calls = /\b(?:console|logger|log|Log)\.\w+\s*\(|\b(?:print|debugPrint|NSLog)\s*\(|throw\s+new\s+\w+\s*\(/g;
+  const calls = /\b(?:console|logger|log|Log)\.\w+\s*\(|\b(?:print|debugPrint|NSLog)\s*\(|(?:throw\s+new\s+\w+|\bnew\s+[\w$]*Error)\s*\(/g;
   let m;
   while ((m = calls.exec(before))) {
     const open = m.index + m[0].lastIndexOf("(");
@@ -1152,7 +1146,7 @@ function logCallOpenAbove(code, lineStart, index) {
   let start = lineStart;
   for (let lines = 0; lines < 20 && start > 0; lines++) start = code.lastIndexOf("\n", start - 2) + 1;
   start = Math.max(start, index - 4000);
-  const calls = /(?:\b(?:console|logger|log|Log)\.\w+|\b(?:print|debugPrint|NSLog)|throw\s+new\s+\w+)\s*$/;
+  const calls = /(?:\b(?:console|logger|log|Log)\.\w+|\b(?:print|debugPrint|NSLog)|throw\s+new\s+\w+|\bnew\s+[\w$]*Error)\s*$/;
   const open = [];
   let quote = null;
   for (let i = start; i < index; i++) {
@@ -3056,10 +3050,7 @@ const rules = [
     find({ code }) {
       const hits = [];
       for (const m of matches(/\b(?:wh)?oops\b|something went wrong|\boh no\b|\buh[- ]?oh\b|\ban (?:unexpected |unknown )?error (?:has )?occurred\b/i, code)) {
-        // Log calls and thrown errors never reach the user, so skip a match
-        // inside one: console.*, logger.*, Log.*, print, debugPrint, NSLog,
-        // or `throw new Error(...)`. Only the call itself hides the match —
-        // visible copy after the call closed on the same line still flags.
+        // Skip internal messages in log calls and error constructors.
         if (insideLogCall(code, m.index)) continue;
         hits.push(m.index);
       }
