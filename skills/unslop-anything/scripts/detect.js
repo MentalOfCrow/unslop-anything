@@ -1132,20 +1132,9 @@ function isTextBrush(code, index) {
 // A closed call leaves any following UI copy visible to the rule.
 function insideLogCall(code, index) {
   const lineStart = code.lastIndexOf("\n", index) + 1;
-  const before = code.slice(lineStart, index);
-  const calls = /\b(?:console|logger|log|Log)\.\w+\s*\(|\b(?:print|debugPrint|NSLog)\s*\(|(?:throw\s+new\s+\w+|\bnew\s+[\w$]*Error)\s*\(/g;
-  let m;
-  while ((m = calls.exec(before))) {
-    const open = m.index + m[0].lastIndexOf("(");
-    if (callStillOpen(before, open)) return true;
-  }
-  return logCallOpenAbove(code, lineStart, index);
-}
-
-function logCallOpenAbove(code, lineStart, index) {
   let start = lineStart;
   for (let lines = 0; lines < 20 && start > 0; lines++) start = code.lastIndexOf("\n", start - 2) + 1;
-  start = Math.max(start, index - 4000);
+  start = Math.max(start, Math.min(lineStart, index - 4000));
   const calls = /(?:\b(?:console|logger|log|Log)\.\w+|\b(?:print|debugPrint|NSLog)|throw\s+new\s+\w+|\bnew\s+[\w$]*Error)\s*$/;
   const open = [];
   let quote = null;
@@ -1156,39 +1145,10 @@ function logCallOpenAbove(code, lineStart, index) {
       else if (c === quote || (c === "\n" && quote !== "`")) quote = null;
     } else if ((c === '"' || c === "'" || c === "`") && !proseApostrophe(code, i)) quote = c;
     else if (c === "/" && isRegexStart(code, i)) i = skipRegex(code, i) - 1;
-    else if (c === "(") open.push(i < lineStart && calls.test(code.slice(Math.max(start, i - 60), i)));
+    else if (c === "(") open.push(calls.test(code.slice(Math.max(start, i - 60), i)));
     else if (c === ")") open.pop();
   }
   return open.includes(true);
-}
-
-// True when the `(` at `open` has no matching `)` before the end of `text`:
-// scan forward tracking paren depth, skipping string literals so a paren
-// inside a message neither closes nor opens the call.
-function callStillOpen(text, open) {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    const c = text[i];
-    if (c === "\"" || c === "'" || c === "`") {
-      const quote = c;
-      i++;
-      while (i < text.length && text[i] !== quote) {
-        if (text[i] === "\\") i++;
-        i++;
-      }
-      continue;
-    }
-    if (c === "/" && isRegexStart(text, i)) {
-      i = skipRegex(text, i) - 1;
-      continue;
-    }
-    if (c === "(") depth++;
-    else if (c === ")") {
-      depth--;
-      if (depth === 0) return false;
-    }
-  }
-  return depth > 0;
 }
 
 // Index just past the bracket that closes the one at `open`.

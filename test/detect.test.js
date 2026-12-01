@@ -293,6 +293,19 @@ test("oops-error skips error constructor messages (issue #473)", () => {
   );
 });
 
+test("oops-error tracks split constructor keywords and ignores constructor text in strings (issue #473)", () => {
+  const src = [
+    'const rejected = new',
+    '  Error("An unexpected error occurred");',
+    'const err = new Error("Avoid new Error("); const fallback = <p>Oops!</p>;',
+    `const detail = new Error("${"x".repeat(4100)} An unexpected error occurred");`,
+  ].join("\n");
+  assert.deepStrictEqual(
+    scanSource(src, "ErrorState.tsx").filter((f) => f.rule === "oops-error").map((f) => f.line),
+    [3],
+  );
+});
+
 test("oops-error flags Whoops but not loops or hoops", () => {
   // Issue #129: the issue's repro, both lines reported.
   const src = 'export function A() {\n  return <p>Oops! We could not load your orders.</p>;\n}\nexport function B() {\n  return <p>Whoops! We could not load your orders.</p>;\n}\n';
