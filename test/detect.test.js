@@ -570,6 +570,52 @@ test("emoji pickers are not icon findings, labeled emoji are", () => {
   assert.deepStrictEqual(scanSource("<Text>🚀 Fast</Text>", "a.tsx").map((f) => f.rule), ["emoji-icon"]);
 });
 
+test("emoji-icon ignores native logs while still reporting UI copy (issue #636)", () => {
+  const lines = (src, file) => scanSource(src, file, { kind: "mobile" })
+    .filter((f) => f.rule === "emoji-icon").map((f) => f.line);
+  assert.deepStrictEqual(lines([
+    'print("✅ Saved profile")',
+    'NSLog("✅ Saved profile")',
+    'print(',
+    '  "✅ Saved profile"',
+    '); Text("🚀 Fast")',
+  ].join("\n"), "Store.swift"), [5]);
+  assert.deepStrictEqual(lines([
+    'Log.d(TAG, "🚀 Upload started")',
+    'Log.e(TAG, "🚀 Upload started")',
+    'Timber.d("🚀 Upload started")',
+    'Text("🚀 Fast")',
+  ].join("\n"), "Screen.kt"), [4]);
+  assert.deepStrictEqual(lines([
+    "debugPrint('✅ Saved profile');",
+    "print('✅ Saved profile');",
+    "Text('✅ Done');",
+  ].join("\n"), "screen.dart"), [3]);
+  assert.deepStrictEqual(lines([
+    'console.log("🚀 Upload started");',
+    'new Response("🚀 Upload started");',
+    'throw new Error("🚀 Upload started");',
+    '<Text>🚀 Fast</Text>',
+  ].join("\n"), "Screen.tsx"), [4]);
+  assert.deepStrictEqual(lines([
+    'print("""',
+    '    ( ✅ Saved profile',
+    '    """)',
+    'Text("🚀 Fast")',
+  ].join("\n"), "Store.swift"), [4]);
+  assert.deepStrictEqual(lines([
+    "print(r'\\');",
+    'Text("🚀 Fast");',
+  ].join("\n"), "screen.dart"), [2]);
+  assert.deepStrictEqual(lines([
+    'print(#"\\"#)',
+    'print(##"""',
+    '    ( ✅ Saved profile',
+    '    """##)',
+    'Text("🚀 Fast")',
+  ].join("\n"), "Store.swift"), [5]);
+});
+
 test("an emoji beside a number or an interpolated value and a word is still an icon stand-in", () => {
   const rules = (src, file) => scanSource(src, file).map((f) => f.rule);
   assert.deepStrictEqual(rules("<span>🔥 0-day streak</span>", "a.html"), ["emoji-icon"]);
@@ -3066,6 +3112,27 @@ test("placeholder-label accepts Angular Material mat-label inside mat-form-field
   assert.deepStrictEqual(rulesFor('<input matInput placeholder="you@example.com" formControlName="email">\n'), ["placeholder-label"]);
   // Two placeholder fields in one mat-form-field: same rule as FormItem (only a single field counts).
   assert.deepStrictEqual(rulesFor('<mat-form-field>\n  <mat-label>Contact</mat-label>\n  <input matInput placeholder="Email">\n  <input matInput placeholder="Phone">\n</mat-form-field>\n'), ["placeholder-label", "placeholder-label"]);
+});
+
+test("placeholder-label accepts Angular ARIA label bindings (issue #638)", () => {
+  const lines = (src, file) => scanSource(src, file, { kind: "web" })
+    .filter((f) => f.rule === "placeholder-label").map((f) => f.line);
+  const angular = [
+    '<input type="search" placeholder="Search orders" [attr.aria-label]="searchLabel" />',
+    '<textarea placeholder="Message" [attr.aria-labelledby] = "headingId"></textarea>',
+    '<input placeholder="Search" aria-label="Search orders" />',
+    '<textarea placeholder="Message" aria-labelledby="heading"></textarea>',
+    '<input placeholder="Search" [attr.aria-describedby]="hintId" />',
+    '<input placeholder="Search" data-aria-label="Search orders" />',
+    '<input placeholder="Search" data-example=" [attr.aria-label]=fake " />',
+  ].join("\n");
+  assert.deepStrictEqual(lines(angular, "search.component.html"), [5, 6, 7]);
+  assert.deepStrictEqual(lines('<template><input placeholder="Search" :aria-label="searchLabel" /></template>', "Search.vue"), []);
+  const jsx = [
+    "<input placeholder={`it's`} aria-label={searchLabel} title='Search' />",
+    "<input placeholder='Search' title={` [attr.aria-label]=fake `} />",
+  ].join("\n");
+  assert.deepStrictEqual(lines(jsx, "Search.tsx"), [2]);
 });
 
 test("unverified-claim allows one adjective between the number and the noun", () => {
@@ -7342,4 +7409,48 @@ test("tracked-caps-label reads quoted attribute values in table header selectors
   }
   // A space inside quotes does not split the compound selector: this one is still a th.
   assert.deepStrictEqual(lines('th[title="a] b"]'), []);
+});
+
+test("invented-stat matches figures with a currency sign (issue #641)", () => {
+  const hits = (code, file, opts = { kind: "web" }) =>
+    scanSource(code, file, opts)
+      .filter((f) => f.rule === "invented-stat")
+      .map((f) => f.line);
+  assert.deepStrictEqual(hits("<p>$2.5M</p>\n", "Stats.tsx"), [1]);
+  assert.deepStrictEqual(hits('const stats = [{ value: "$10K+", label: "Paid out" }];\n', "stats.ts"), [1]);
+  assert.deepStrictEqual(hits('const stats = [{ stat: "£500K" }];\n', "stats.ts"), [1]);
+  assert.deepStrictEqual(hits('Text("€1.2M")\n', "Stats.swift"), [1]);
+  assert.deepStrictEqual(hits('Text("\\$2.5M")\n', "Stats.kt", { kind: "kotlin" }), [1]);
+  assert.deepStrictEqual(hits("Text('\\$1.2M')\n", "Stats.dart"), [1]);
+  // Near misses stay quiet
+  assert.deepStrictEqual(hits("<p>$49</p>\n", "Price.tsx"), []);
+  assert.deepStrictEqual(hits("<p>$9.99</p>\n", "Price.tsx"), []);
+  assert.deepStrictEqual(hits('const x = { value: "$49" };\n', "price.ts"), []);
+  assert.deepStrictEqual(hits("<span>Save $10K</span>\n", "Banner.tsx"), []);
+});
+
+test("clickable-div leaves Alpine's @click.outside and @click.away alone (issue #637)", () => {
+  const clickLines = (src, file = "menu.html") =>
+    scanSource(src, file, { kind: "web" }).filter((f) => f.rule === "clickable-div").map((f) => f.line);
+
+  const menu = [
+    '<div x-data="{ open: false }">',
+    '  <button @click="open = !open">Account</button>',
+    '  <div x-show="open" @click.outside="open = false">Settings</div>',
+    '  <div x-show="open" x-on:click.outside="open = false">Settings</div>',
+    '  <div x-show="open" @click.away="open = false">Settings</div>',
+    '  <div x-show="open" x-on:click.away="open = false">Settings</div>',
+    '  <div x-show="open" @click.outside.window="open = false">Settings</div>',
+    "</div>",
+    "",
+  ].join("\n");
+  assert.deepStrictEqual(clickLines(menu), []);
+
+  // A plain click handler next to `.outside` is still a click on the element.
+  assert.deepStrictEqual(clickLines('<div @click.outside="open = false" @click="pick()">Settings</div>\n'), [1]);
+  assert.deepStrictEqual(clickLines('<div @click="pick()" x-on:click.away="open = false">Settings</div>\n'), [1]);
+  // Other modifiers keep the click on the element itself.
+  for (const attr of ['@click.self="open = false"', '@click.prevent="pick()"', 'x-on:click.stop="pick()"', '@click="pick()"', '@click.outsider="pick()"']) {
+    assert.deepStrictEqual(clickLines(`<div class="overlay" ${attr}>Settings</div>\n`), [1], attr);
+  }
 });
