@@ -3569,7 +3569,13 @@ const rules = [
         walkTag(code, m.index + m[0].length, (i) => { top += code[i]; });
         // onClick/onclick (React, HTML), onClick$ (Qwik), @click/v-on:click (Vue, Alpine),
         // x-on:click (Alpine), on:click (Svelte) and (click) (Angular).
-        if (!/\s(?:(?:on[cC]lick\$?|@click|v-on:click|x-on:click|on:click)(?:\.[\w-]+|\|\w+)*|\(click\))\s*=/.test(top)) continue;
+        const handlers = [...top.matchAll(/\s(?:(on[cC]lick\$?|@click|v-on:click|x-on:click|on:click)((?:\.[\w-]+|\|\w+)*)|\(click\))\s*=/g)];
+        if (handlers.length === 0) continue;
+        // Alpine's `.outside` (`.away` in Alpine 2) runs the handler on a click anywhere else,
+        // to close a menu or modal: the element itself is not a click target (#637).
+        const clickedElsewhere = ([, name, modifiers]) =>
+          (name === "@click" || name === "x-on:click") && /\.(?:outside|away)(?![\w-])/.test(modifiers);
+        if (handlers.every(clickedElsewhere)) continue;
         // Angular's routerLink / [routerLink] sets href on the anchor when it renders (#464).
         if (/^<a\b/.test(tag) && /(?:^|[\s{:[])(?:href|routerLink)\]?\s*=/.test(tag)) continue;
         // A non-semantic clickable element (or href-less anchor) is only
@@ -4158,7 +4164,8 @@ const rules = [
     find({ code, stack }) {
       // A number with %, k, M or + shown as text: JSX text, Text("..."), or a
       // value/stat field in a data literal. Widths and other style values are not text.
-      const stat = String.raw`[+↑↓]?\d{1,3}(?:[.,]\d{1,3})*\s*(?:%|[kKM]\+?|\+)`;
+      // Issue #641: allow currency prefixes ($, €, £, or escaped \$ in Kotlin/Dart).
+      const stat = String.raw`(?:[$€£]|\\\$|[+↑↓])?\d{1,3}(?:[.,]\d{1,3})*\s*(?:%|[kKM]\+?|\+)`;
       // Issue #586: in Android XML only android:text is shown text; a >98%< match
       // would also read strings.xml values, and tools:text is preview-only.
       if (stack === "xml") {
