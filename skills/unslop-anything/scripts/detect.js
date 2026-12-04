@@ -4063,7 +4063,9 @@ const rules = [
       };
       // CupertinoButton, FilledTonalButton and named constructors such as
       // ElevatedButton.icon are buttons too (#471).
-      for (const m of matches(/\b(?:ElevatedButton|TextButton|OutlinedButton|FilledTonalButton|FilledButton|CupertinoButton|Button)(?:\.\w+)?\s*\(/, code)) {
+      // Compose and Flutter extended floating action buttons carry text (issue #622).
+      const nativeButton = /\b(?:(?:ElevatedButton|TextButton|OutlinedButton|FilledTonalButton|FilledButton|CupertinoButton|ExtendedFloatingActionButton|Button)(?:\.\w+)?|FloatingActionButton\.extended)\s*\(/;
+      for (const m of matches(nativeButton, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const open = m.index + m[0].length - 1;
         let end = closeOf(code, open);

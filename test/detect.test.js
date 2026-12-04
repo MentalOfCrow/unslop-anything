@@ -904,6 +904,22 @@ test("vague-button catches Swift, Compose and Flutter buttons", () => {
   assert.deepStrictEqual(scanSource('Text("Save address")', "a.kt"), []);
 });
 
+test("vague-button reads extended floating action button labels (issue #622)", () => {
+  const lines = (src, file) => scanSource(src, file, { kind: "mobile" })
+    .filter((f) => f.rule === "vague-button").map((f) => f.line);
+  assert.deepStrictEqual(lines([
+    'ExtendedFloatingActionButton(onClick = { save() }) { Text("Submit") }',
+    'ExtendedFloatingActionButton(text = { Text("Tap here") }, icon = { Icon(Icons.Default.Check, null) }, onClick = { save() })',
+    'ExtendedFloatingActionButton(onClick = { save() }) { Text("Save address") }',
+    'FloatingActionButton(onClick = { save() }) { Icon(Icons.Default.Add, null) }',
+  ].join("\n"), "Screen.kt"), [1, 2]);
+  assert.deepStrictEqual(lines([
+    'FloatingActionButton.extended(onPressed: save, label: const Text("Submit"), icon: const Icon(Icons.check));',
+    'FloatingActionButton.extended(onPressed: save, label: const Text("Save address"));',
+    'FloatingActionButton(onPressed: save, child: const Icon(Icons.add));',
+  ].join("\n"), "screen.dart"), [1]);
+});
+
 test("vague-button catches CupertinoButton, FilledTonalButton and ElevatedButton.icon (issue #471)", () => {
   const lines = (src, file) => scanSource(src, file).filter((f) => f.rule === "vague-button").map((f) => f.line);
   assert.deepStrictEqual(lines("Widget a() => CupertinoButton(onPressed: save, child: Text('Submit'));\n", "a.dart"), [1]);
