@@ -1487,7 +1487,7 @@ function hasGradientBindingAt(code, variable, index) {
 // Match messages inside log calls or error constructors still open at `index`.
 // Issue #473: a returned or rejected Error can carry an internal message too. Issue #457: Kotlin throw has no "new"; Timber is Android's logger.
 // A closed call leaves any following UI copy visible to the rule.
-function insideLogCall(code, index) {
+function insideLogCall(code, index, stack) {
   const lineStart = code.lastIndexOf("\n", index) + 1;
   let start = lineStart;
   for (let lines = 0; lines < 20 && start > 0; lines++) start = code.lastIndexOf("\n", start - 2) + 1;
@@ -1500,6 +1500,8 @@ function insideLogCall(code, index) {
     if (quote) {
       if (c === "\\") i++;
       else if (c === quote || (c === "\n" && quote !== "`")) quote = null;
+    } else if ((c === '"' && TRIPLE_QUOTE_STACKS.has(stack) && code.startsWith('"""', i)) || (c === "'" && stack === "dart" && code.startsWith("'''", i))) {
+      i = skipTripleQuoted(code, i, stack === "kotlin" || (stack === "dart" && dartRawQuote(code, i))) - 1;
     } else if ((c === '"' || c === "'" || c === "`") && !proseApostrophe(code, i)) quote = c;
     else if (c === "/" && isRegexStart(code, i)) i = skipRegex(code, i) - 1;
     else if (c === "(") open.push(calls.test(code.slice(Math.max(start, i - 60), i)));
@@ -2619,7 +2621,7 @@ const rules = [
     stacks: ["swift", "kotlin", "dart", "js", "web", "xml"],
     message: "Emoji in interface text, often standing in for an icon.",
     fix: "Use the platform icon set (SF Symbols, Material Symbols) with an accessibility label, or drop it.",
-    find({ code }) {
+    find({ code, stack }) {
       // Only emoji sitting beside a word, as in "🚀 Fast" or "Video 📺". Emoji
       // pickers, reactions and user content are left alone.
       // A number or an interpolated value counts as the label too when a word
@@ -2634,7 +2636,7 @@ const rules = [
       for (const m of matches(re, code)) {
         if ((m[1] || m[2]) === "✨") continue; // reported by sparkle-icon
         // Native and multiline log messages are not visible copy (issue #636).
-        if (insideLogCall(code, m.index)) continue;
+        if (insideLogCall(code, m.index, stack)) continue;
         const lineStart = code.lastIndexOf("\n", m.index) + 1;
         if (/new Response\s*\(/.test(code.slice(lineStart, m.index))) continue;
         hits.push(m.index);

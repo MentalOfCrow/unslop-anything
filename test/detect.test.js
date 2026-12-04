@@ -597,6 +597,12 @@ test("emoji-icon ignores native logs while still reporting UI copy (issue #636)"
     'throw new Error("🚀 Upload started");',
     '<Text>🚀 Fast</Text>',
   ].join("\n"), "Screen.tsx"), [4]);
+  assert.deepStrictEqual(lines([
+    'print("""',
+    '    ( ✅ Saved profile',
+    '    """)',
+    'Text("🚀 Fast")',
+  ].join("\n"), "Store.swift"), [4]);
 });
 
 test("an emoji beside a number or an interpolated value and a word is still an icon stand-in", () => {
