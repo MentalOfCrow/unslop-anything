@@ -3082,6 +3082,11 @@ test("placeholder-label accepts Angular ARIA label bindings (issue #638)", () =>
   ].join("\n");
   assert.deepStrictEqual(lines(angular, "search.component.html"), [5, 6, 7]);
   assert.deepStrictEqual(lines('<template><input placeholder="Search" :aria-label="searchLabel" /></template>', "Search.vue"), []);
+  const jsx = [
+    "<input placeholder={`it's`} aria-label={searchLabel} title='Search' />",
+    "<input placeholder='Search' title={` [attr.aria-label]=fake `} />",
+  ].join("\n");
+  assert.deepStrictEqual(lines(jsx, "Search.tsx"), [2]);
 });
 
 test("unverified-claim allows one adjective between the number and the noun", () => {
