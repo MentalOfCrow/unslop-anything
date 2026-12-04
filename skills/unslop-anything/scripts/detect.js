@@ -2386,16 +2386,23 @@ const rules = [
           scanCss(code, 0);
         } else {
           // styled-components and Emotion tagged templates form a CSS rule (issue #621).
-          const templateTag = /(?<![\w$.])(?:css|styled(?:\.[\w$]+|\s*\([^()\n]*\)))\s*$/;
-          let previousEnd = 0;
-          for (const literal of stringLiterals(code, stack)) {
-            if (literal.start < previousEnd || code[literal.start] !== "`") continue;
-            const prefix = code.slice(Math.max(previousEnd, literal.start - 256), literal.start);
-            if (!templateTag.test(prefix)) continue;
-            const template = readCssTemplate(code, literal.from);
+          const templateTag = /(?<![\w$.])(?:css|styled(?:\.[\w$]+|\s*\([^()\n]*\)))(?:\s*<[^`]*>)?\s*$/;
+          const delimiters = /["'`/]/g;
+          let token;
+          while ((token = delimiters.exec(code))) {
+            const start = token.index;
+            if (token[0] !== "`") {
+              const end = token[0] === "/" && isRegexStart(code, start)
+                ? skipRegex(code, start)
+                : skipExpressionLiteral(code, start, code.length);
+              if (end > start) delimiters.lastIndex = end;
+              continue;
+            }
+            const template = readCssTemplate(code, start + 1);
             if (!template) break;
-            previousEnd = template.end;
-            scanCss(`{${template.text}}`, literal.from - 1);
+            delimiters.lastIndex = template.end;
+            const prefix = code.slice(Math.max(0, start - 256), start);
+            if (templateTag.test(prefix)) scanCss(`{${template.text}}`, start);
           }
         }
       }

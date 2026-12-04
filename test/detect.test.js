@@ -6099,6 +6099,10 @@ test("status-dot reads static dimensions in tagged CSS templates (issue #621)", 
     '`;',
   ].join("\n")), [1, 3, 8]);
   assert.deepStrictEqual(lines([
+    'const Dot = styled.span<{ active: boolean; }>`width: 8px; height: 8px; border-radius: 50%;`;',
+    'const A = css`color: ${"`"};`; const B = css`width: 8px; height: 8px; border-radius: 50%;`;',
+  ].join("\n")), [1, 2]);
+  assert.deepStrictEqual(lines([
     'const Avatar = styled.img`width: 24px; height: 24px; border-radius: 50%;`;',
     'const Square = styled.span`width: 8px; height: 8px;`;',
     'const Dynamic = styled.span`width: ${size}px; height: 8px; border-radius: 50%;`;',
