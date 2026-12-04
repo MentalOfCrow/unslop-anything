@@ -349,17 +349,9 @@ function blankComments(text, stack) {
       i = skipRegex(text, i);
       continue;
     }
-    if (stack === "swift" && c === '"') {
-      // Swift raw strings use #"..."# (or more hashes). Quotes and // inside
-      // them are literal text, not delimiters or comments.
-      let hashes = 0;
-      while (text[i - 1 - hashes] === "#") hashes++;
-      if (hashes > 0) {
-        const closing = (text.startsWith('"""', i) ? '"""' : '"') + "#".repeat(hashes);
-        const end = text.indexOf(closing, i + 1);
-        i = end === -1 ? text.length : end + closing.length;
-        continue;
-      }
+    if (stack === "swift" && c === '"' && text[i - 1] === "#") {
+      i = skipSwiftRawString(text, i);
+      continue;
     }
     if ((c === '"' && TRIPLE_QUOTE_STACKS.has(stack) && text.startsWith('"""', i)) || (c === "'" && stack === "dart" && text.startsWith("'''", i))) {
       i = skipTripleQuoted(text, i, stack === "kotlin" || (stack === "dart" && dartRawQuote(text, i)));
@@ -438,6 +430,20 @@ function skipTripleQuoted(text, i, raw) {
   for (let k = i + 3; k < text.length; k++) {
     if (!raw && text[k] === "\\") k++;
     else if (text.startsWith(closer, k)) return k + 3;
+  }
+  return text.length;
+}
+
+// Swift raw strings use #"..."# (or more hashes), including multiline forms.
+function skipSwiftRawString(text, i) {
+  let hashes = 1;
+  while (text[i - 1 - hashes] === "#") hashes++;
+  const quote = text.startsWith('"""', i) ? '"""' : '"';
+  const marker = "#".repeat(hashes);
+  const closing = quote + marker;
+  for (let k = i + quote.length; k < text.length; k++) {
+    if (text.startsWith(closing, k)) return k + closing.length;
+    if (text[k] === "\\" && text.startsWith(marker, k + 1)) k += marker.length + 1;
   }
   return text.length;
 }
@@ -1501,6 +1507,8 @@ function insideLogCall(code, index, stack) {
     if (quote) {
       if (escapes && c === "\\") i++;
       else if (c === quote || (c === "\n" && quote !== "`")) quote = null;
+    } else if (stack === "swift" && c === '"' && code[i - 1] === "#") {
+      i = skipSwiftRawString(code, i) - 1;
     } else if ((c === '"' && TRIPLE_QUOTE_STACKS.has(stack) && code.startsWith('"""', i)) || (c === "'" && stack === "dart" && code.startsWith("'''", i))) {
       i = skipTripleQuoted(code, i, stack === "kotlin" || (stack === "dart" && dartRawQuote(code, i))) - 1;
     } else if ((c === '"' || c === "'" || c === "`") && !proseApostrophe(code, i)) {
