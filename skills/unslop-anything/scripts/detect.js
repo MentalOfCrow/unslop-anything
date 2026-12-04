@@ -2633,8 +2633,10 @@ const rules = [
       const hits = [];
       for (const m of matches(re, code)) {
         if ((m[1] || m[2]) === "✨") continue; // reported by sparkle-icon
+        // Native and multiline log messages are not visible copy (issue #636).
+        if (insideLogCall(code, m.index)) continue;
         const lineStart = code.lastIndexOf("\n", m.index) + 1;
-        if (/\b(?:console|logger|log|Timber)\.\w+\s*\(|new Response\s*\(|throw\s+(?:new\s+)?[\w$]+(?:\.[\w$]+)*\s*\(/.test(code.slice(lineStart, m.index))) continue;
+        if (/new Response\s*\(/.test(code.slice(lineStart, m.index))) continue;
         hits.push(m.index);
       }
       return hits;

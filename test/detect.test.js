@@ -570,6 +570,35 @@ test("emoji pickers are not icon findings, labeled emoji are", () => {
   assert.deepStrictEqual(scanSource("<Text>🚀 Fast</Text>", "a.tsx").map((f) => f.rule), ["emoji-icon"]);
 });
 
+test("emoji-icon ignores native logs while still reporting UI copy (issue #636)", () => {
+  const lines = (src, file) => scanSource(src, file, { kind: "mobile" })
+    .filter((f) => f.rule === "emoji-icon").map((f) => f.line);
+  assert.deepStrictEqual(lines([
+    'print("✅ Saved profile")',
+    'NSLog("✅ Saved profile")',
+    'print(',
+    '  "✅ Saved profile"',
+    '); Text("🚀 Fast")',
+  ].join("\n"), "Store.swift"), [5]);
+  assert.deepStrictEqual(lines([
+    'Log.d(TAG, "🚀 Upload started")',
+    'Log.e(TAG, "🚀 Upload started")',
+    'Timber.d("🚀 Upload started")',
+    'Text("🚀 Fast")',
+  ].join("\n"), "Screen.kt"), [4]);
+  assert.deepStrictEqual(lines([
+    "debugPrint('✅ Saved profile');",
+    "print('✅ Saved profile');",
+    "Text('✅ Done');",
+  ].join("\n"), "screen.dart"), [3]);
+  assert.deepStrictEqual(lines([
+    'console.log("🚀 Upload started");',
+    'new Response("🚀 Upload started");',
+    'throw new Error("🚀 Upload started");',
+    '<Text>🚀 Fast</Text>',
+  ].join("\n"), "Screen.tsx"), [4]);
+});
+
 test("an emoji beside a number or an interpolated value and a word is still an icon stand-in", () => {
   const rules = (src, file) => scanSource(src, file).map((f) => f.rule);
   assert.deepStrictEqual(rules("<span>🔥 0-day streak</span>", "a.html"), ["emoji-icon"]);
