@@ -912,11 +912,15 @@ test("vague-button reads extended floating action button labels (issue #622)", (
     'ExtendedFloatingActionButton(text = { Text("Tap here") }, icon = { Icon(Icons.Default.Check, null) }, onClick = { save() })',
     'ExtendedFloatingActionButton(onClick = { save() }) { Text("Save address") }',
     'FloatingActionButton(onClick = { save() }) { Icon(Icons.Default.Add, null) }',
+    'ExtendedFloatingActionButton(onClick = { confirm { Text("Submit") } }) { Text("Save address") }',
+    'ExtendedFloatingActionButton(onClick = { confirm(text = { Text("Submit") }) }, text = { Text("Save address") })',
   ].join("\n"), "Screen.kt"), [1, 2]);
   assert.deepStrictEqual(lines([
     'FloatingActionButton.extended(onPressed: save, label: const Text("Submit"), icon: const Icon(Icons.check));',
     'FloatingActionButton.extended(onPressed: save, label: const Text("Save address"));',
     'FloatingActionButton(onPressed: save, child: const Icon(Icons.add));',
+    'FloatingActionButton.extended(onPressed: () => confirm(const Text("Submit")), label: const Text("Save address"));',
+    'FloatingActionButton.extended(onPressed: () => confirm(label: const Text("Submit")), label: const Text("Save address"));',
   ].join("\n"), "screen.dart"), [1]);
 });
 

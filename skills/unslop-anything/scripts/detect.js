@@ -1533,6 +1533,32 @@ function closeOf(text, open) {
   return end < 0 ? text.length : end;
 }
 
+// Read one argument by name and skip commas inside nested expressions.
+function namedCallArgument(code, from, to, name) {
+  let argumentStart = from;
+  let valueStart = -1;
+  for (let i = from; i < to; i++) {
+    if (i === argumentStart) {
+      name.lastIndex = i;
+      if (name.test(code)) valueStart = name.lastIndex;
+    }
+    if (code[i] === ",") {
+      if (valueStart !== -1) return code.slice(valueStart, i);
+      argumentStart = i + 1;
+      continue;
+    }
+    const literalEnd = skipExpressionLiteral(code, i, to);
+    if (literalEnd !== i) {
+      i = literalEnd - 1;
+    } else if ("([{".includes(code[i])) {
+      const end = closeIndex(code, i);
+      if (end === -1 || end > to) return "";
+      i = end - 1;
+    }
+  }
+  return valueStart === -1 ? "" : code.slice(valueStart, to);
+}
+
 // `text` with every nested { ... } blanked (newlines kept), so a scan of an
 // object body sees only its top-level keys.
 function topLevelOnly(text) {
@@ -4064,14 +4090,23 @@ const rules = [
       // CupertinoButton, FilledTonalButton and named constructors such as
       // ElevatedButton.icon are buttons too (#471).
       // Compose and Flutter extended floating action buttons carry text (issue #622).
-      const nativeButton = /\b(?:(?:ElevatedButton|TextButton|OutlinedButton|FilledTonalButton|FilledButton|CupertinoButton|ExtendedFloatingActionButton|Button)(?:\.\w+)?|FloatingActionButton\.extended)\s*\(/;
+      const nativeButton = /\b(?:(ExtendedFloatingActionButton|FloatingActionButton\.extended)|(?:ElevatedButton|TextButton|OutlinedButton|FilledTonalButton|FilledButton|CupertinoButton|Button)(?:\.\w+)?)\s*\(/;
+      const flutterLabel = /\s*label\s*:\s*/y;
+      const composeText = /\s*text\s*=\s*/y;
       for (const m of matches(nativeButton, code)) {
         if (budget.spent > SCAN_BUDGET) break;
         const open = m.index + m[0].length - 1;
-        let end = closeOf(code, open);
-        const lambda = /^\s*\{/.exec(code.slice(end));
-        if (lambda) end = closeOf(code, end + lambda[0].length - 1);
+        const argsEnd = closeOf(code, open);
+        const lambda = /^\s*\{/.exec(code.slice(argsEnd));
+        const end = lambda ? closeOf(code, argsEnd + lambda[0].length - 1) : argsEnd;
         budget.spent += end - m.index;
+        if (m[1]) {
+          const label = m[1] === "FloatingActionButton.extended"
+            ? namedCallArgument(code, open + 1, argsEnd - 1, flutterLabel)
+            : namedCallArgument(code, open + 1, argsEnd - 1, composeText) || code.slice(argsEnd, end);
+          if (hasVagueLabel(label)) hits.push(m.index);
+          continue;
+        }
         const trailingLabel = /^\s*label\s*:\s*\{/.exec(code.slice(end));
         if (trailingLabel) {
           const labelOpen = end + trailingLabel[0].length - 1;
