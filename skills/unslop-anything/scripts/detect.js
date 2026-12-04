@@ -3855,10 +3855,12 @@ const rules = [
         const end = budgetedTagEnd(code, m.index, budget);
         const tag = code.slice(m.index, end === -1 ? undefined : end);
         if (!/[\s:]placeholder\s*=/.test(tag)) continue;
-        if (/[\s:]aria-label\s*=|[\s:]aria-labelledby\s*=/.test(tag)) continue;
+        const attrs = tag.replace(/"[^"]*"|'[^']*'/g, '""');
+        // Angular binds accessible names with [attr.aria-label] or [attr.aria-labelledby] (issue #638).
+        if (/(?:[\s:]aria-label(?:ledby)?|\s\[attr\.aria-label(?:ledby)?\])\s*=/.test(attrs)) continue;
         // HeroUI and Mantine inputs render their own label from a label prop.
         // Quoted values are blanked first, so placeholder="label=value" is not a label prop.
-        if (/^<[IT]/.test(tag) && /\slabel\s*=/.test(tag.replace(/"[^"]*"|'[^']*'/g, '""'))) continue;
+        if (/^<[IT]/.test(tag) && /\slabel\s*=/.test(attrs)) continue;
         const type = /[\s:]type\s*=\s*(?:"([^"]*)"|'([^']*)'|\{\s*"([^"]*)"\s*\}|\{\s*'([^']*)'\s*\})/.exec(tag);
         const typeVal = (type?.[1] ?? type?.[2] ?? type?.[3] ?? type?.[4] ?? "").toLowerCase();
         // Hidden and submit inputs need no label; a search input with

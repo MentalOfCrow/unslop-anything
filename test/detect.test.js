@@ -3068,6 +3068,22 @@ test("placeholder-label accepts Angular Material mat-label inside mat-form-field
   assert.deepStrictEqual(rulesFor('<mat-form-field>\n  <mat-label>Contact</mat-label>\n  <input matInput placeholder="Email">\n  <input matInput placeholder="Phone">\n</mat-form-field>\n'), ["placeholder-label", "placeholder-label"]);
 });
 
+test("placeholder-label accepts Angular ARIA label bindings (issue #638)", () => {
+  const lines = (src, file) => scanSource(src, file, { kind: "web" })
+    .filter((f) => f.rule === "placeholder-label").map((f) => f.line);
+  const angular = [
+    '<input type="search" placeholder="Search orders" [attr.aria-label]="searchLabel" />',
+    '<textarea placeholder="Message" [attr.aria-labelledby] = "headingId"></textarea>',
+    '<input placeholder="Search" aria-label="Search orders" />',
+    '<textarea placeholder="Message" aria-labelledby="heading"></textarea>',
+    '<input placeholder="Search" [attr.aria-describedby]="hintId" />',
+    '<input placeholder="Search" data-aria-label="Search orders" />',
+    '<input placeholder="Search" data-example=" [attr.aria-label]=fake " />',
+  ].join("\n");
+  assert.deepStrictEqual(lines(angular, "search.component.html"), [5, 6, 7]);
+  assert.deepStrictEqual(lines('<template><input placeholder="Search" :aria-label="searchLabel" /></template>', "Search.vue"), []);
+});
+
 test("unverified-claim allows one adjective between the number and the noun", () => {
   const rulesFor = (src) => scanSource(src, "a.tsx").map((f) => f.rule);
   assert.deepStrictEqual(rulesFor("<p>Join 10,000+ customers</p>\n"), ["unverified-claim"]);
