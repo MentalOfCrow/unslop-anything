@@ -6077,6 +6077,37 @@ test("status-dot reads JS style objects with quoted sizes and percent radii (iss
   assert.ok(dots('<View style={{ height: 40, flexDirection: "row" }}>\n  <View style={{ width: 8, height: "8px", borderRadius: "50%" }} />\n</View>\n', "StatusRow.tsx") === 1);
 });
 
+test("status-dot reads static dimensions in tagged CSS templates (issue #621)", () => {
+  const lines = (src) => scanSource(src, "Dot.tsx").filter((f) => f.rule === "status-dot").map((f) => f.line);
+  assert.deepStrictEqual(lines([
+    'const Dot = styled.span`',
+    '  width: 8px;',
+    '  height: 8px;',
+    '  border-radius: 50%;',
+    '  background: #22c55e;',
+    '`;',
+  ].join("\n")), [2]);
+  assert.deepStrictEqual(lines([
+    'const Dot = styled(Component)`height: 8px; width: 8px; border-radius: 4px;`;',
+    'const dot = css`',
+    '  width: 8px; height: 8px; border-radius: 50%;',
+    '  background: ${({ active }) => active ? "green" : "gray"};',
+    '`;',
+    'const DotWithTemplateColor = styled("span")`',
+    '  color: ${() => `rgb(${red}, 0, 0)`};',
+    '  width: 8px; height: 8px; border-radius: 50%;',
+    '`;',
+  ].join("\n")), [1, 3, 8]);
+  assert.deepStrictEqual(lines([
+    'const Avatar = styled.img`width: 24px; height: 24px; border-radius: 50%;`;',
+    'const Square = styled.span`width: 8px; height: 8px;`;',
+    'const Dynamic = styled.span`width: ${size}px; height: 8px; border-radius: 50%;`;',
+    'const Radius = css`width: 8px; height: 8px; border-radius: ${rounding};`;',
+    'const Copy = `width: 8px; height: 8px; border-radius: 50%;`;',
+    'const Hover = styled.span`width: 8px; height: 8px; &:hover { border-radius: 50%; }`;',
+  ].join("\n")), []);
+});
+
 test("status-dot catches Tailwind arbitrary pixel sizes", () => {
   const dots = (src, file) => scanSource(src, file).filter((f) => f.rule === "status-dot").length;
   assert.ok(dots('<span className="w-[6px] h-[6px] rounded-full bg-emerald-400" />', "a.tsx") === 1);
