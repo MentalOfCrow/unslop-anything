@@ -1083,19 +1083,21 @@ function stylesheets(code, stack) {
 }
 
 // Preserve offsets while making interpolated CSS values fail static value checks.
-function readCssTemplate(code, from) {
+function readCssTemplate(code, from, to) {
   const parts = [];
+  const interpolations = [];
   let start = from;
-  for (let i = from; i < code.length; i++) {
+  for (let i = from; i < to; i++) {
     if (code[i] === "`") {
       parts.push(code.slice(start, i));
-      return { text: parts.join(""), end: i + 1 };
+      return { text: parts.join(""), end: i + 1, interpolations };
     }
     if (code[i] === "\\") { i++; continue; }
     if (!code.startsWith("${", i)) continue;
     const end = closeIndex(code, i + 1, true);
-    if (end === -1) return null;
+    if (end === -1 || end > to) return null;
     parts.push(code.slice(start, i + 1), code.slice(i + 1, end).replace(/[^\n]/g, " "));
+    interpolations.push([i + 2, end - 1]);
     start = end;
     i = end - 1;
   }
@@ -2386,24 +2388,38 @@ const rules = [
           scanCss(code, 0);
         } else {
           // styled-components and Emotion tagged templates form a CSS rule (issue #621).
-          const templateTag = /(?<![\w$.])(?:css|styled(?:\.[\w$]+|\s*\([^()\n]*\)))(?:\s*<[^`]*>)?\s*$/;
-          const delimiters = /["'`/]/g;
-          let token;
-          while ((token = delimiters.exec(code))) {
-            const start = token.index;
-            if (token[0] !== "`") {
-              const end = token[0] === "/" && isRegexStart(code, start)
-                ? skipRegex(code, start)
-                : skipExpressionLiteral(code, start, code.length);
-              if (end > start) delimiters.lastIndex = end;
-              continue;
+          const templateTag = /(?<![\w$.])(?:css|styled(?:\.[\w$]+|\s*\([^()\n]*\)))(?=[\s<]|$)/;
+          const scanTaggedCss = (from, to, depth) => {
+            const delimiters = /["'`/]/g;
+            delimiters.lastIndex = from;
+            let token;
+            while ((token = delimiters.exec(code)) && token.index < to) {
+              const start = token.index;
+              if (token[0] !== "`") {
+                const end = token[0] === "/" && isRegexStart(code, start)
+                  ? skipRegex(code, start)
+                  : skipExpressionLiteral(code, start, to);
+                if (end > start) delimiters.lastIndex = end;
+                continue;
+              }
+              const template = readCssTemplate(code, start + 1, to);
+              if (!template) break;
+              delimiters.lastIndex = template.end;
+              const prefix = code.slice(Math.max(from, start - 256), start);
+              const tagged = [...matches(templateTag, prefix)].some((m) => {
+                const suffix = prefix.slice(m.index + m[0].length).trimEnd();
+                return !suffix || (suffix.startsWith("<") && !topLevelOnly(suffix).includes(";") &&
+                  skipTypeArguments(suffix, 0) === suffix.length);
+              });
+              if (!tagged) continue;
+              scanCss(`{${template.text}}`, start);
+              // Conditional css fragments are rules of their own. Keep their source offsets.
+              if (depth < 8) {
+                for (const [open, close] of template.interpolations) scanTaggedCss(open, close, depth + 1);
+              }
             }
-            const template = readCssTemplate(code, start + 1);
-            if (!template) break;
-            delimiters.lastIndex = template.end;
-            const prefix = code.slice(Math.max(0, start - 256), start);
-            if (templateTag.test(prefix)) scanCss(`{${template.text}}`, start);
-          }
+          };
+          scanTaggedCss(0, code.length, 0);
         }
       }
       if (stack === "swift") {
