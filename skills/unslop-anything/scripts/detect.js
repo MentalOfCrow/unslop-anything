@@ -1495,14 +1495,18 @@ function insideLogCall(code, index, stack) {
   const calls = /(?:\b(?:console|logger|log|Log|Timber)\.\w+|\b(?:print|debugPrint|NSLog)|throw\s+(?:new\s+)?[\w$]+(?:\.[\w$]+)*|\bnew\s+[\w$]*Error)\s*$/;
   const open = [];
   let quote = null;
+  let escapes = true;
   for (let i = start; i < index; i++) {
     const c = code[i];
     if (quote) {
-      if (c === "\\") i++;
+      if (escapes && c === "\\") i++;
       else if (c === quote || (c === "\n" && quote !== "`")) quote = null;
     } else if ((c === '"' && TRIPLE_QUOTE_STACKS.has(stack) && code.startsWith('"""', i)) || (c === "'" && stack === "dart" && code.startsWith("'''", i))) {
       i = skipTripleQuoted(code, i, stack === "kotlin" || (stack === "dart" && dartRawQuote(code, i))) - 1;
-    } else if ((c === '"' || c === "'" || c === "`") && !proseApostrophe(code, i)) quote = c;
+    } else if ((c === '"' || c === "'" || c === "`") && !proseApostrophe(code, i)) {
+      quote = c;
+      escapes = stack !== "dart" || !dartRawQuote(code, i);
+    }
     else if (c === "/" && isRegexStart(code, i)) i = skipRegex(code, i) - 1;
     else if (c === "(") open.push(calls.test(code.slice(Math.max(start, i - 60), i)));
     else if (c === ")") open.pop();

@@ -603,6 +603,10 @@ test("emoji-icon ignores native logs while still reporting UI copy (issue #636)"
     '    """)',
     'Text("🚀 Fast")',
   ].join("\n"), "Store.swift"), [4]);
+  assert.deepStrictEqual(lines([
+    "print(r'\\');",
+    'Text("🚀 Fast");',
+  ].join("\n"), "screen.dart"), [2]);
 });
 
 test("an emoji beside a number or an interpolated value and a word is still an icon stand-in", () => {
