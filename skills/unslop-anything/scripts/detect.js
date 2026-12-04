@@ -2410,9 +2410,11 @@ const rules = [
             while ((token = delimiters.exec(code)) && token.index < to) {
               const start = token.index;
               if (token[0] !== "`") {
+                const lineEnd = code.indexOf("\n", start);
+                const stop = token[0] === "/" || lineEnd === -1 || lineEnd > to ? to : lineEnd;
                 const end = token[0] === "/" && isRegexStart(code, start)
                   ? skipRegex(code, start)
-                  : skipExpressionLiteral(code, start, to);
+                  : skipExpressionLiteral(code, start, stop);
                 if (end > start) delimiters.lastIndex = end;
                 continue;
               }

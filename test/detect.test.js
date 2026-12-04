@@ -6189,6 +6189,11 @@ test("status-dot reads static dimensions in tagged CSS templates (issue #621)", 
     'const Copy = `width: 8px; height: 8px; border-radius: 50%;`;',
     'const Hover = styled.span`width: 8px; height: 8px; &:hover { border-radius: 50%; }`;',
   ].join("\n")), []);
+  assert.deepStrictEqual(lines([
+    "const Reviews = () => <p>Our customers' reviews</p>;",
+    'const Quote = () => <p>She said "hi</p>;',
+    'const Dot = styled.span`width: 8px; height: 8px; border-radius: 50%;`;',
+  ].join("\n")), [3]);
 });
 
 test("status-dot catches Tailwind arbitrary pixel sizes", () => {
